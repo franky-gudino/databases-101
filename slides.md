@@ -963,53 +963,12 @@ One-to-many is by far the most common. We'll look at all three with real example
 
 ---
 
-# JOINs — Combining Tables
+# INNER JOIN
 
-A **JOIN** merges rows from two tables based on a matching column.
-
-<div class="mt-4 text-sm">
-
-```sql
--- Get each post with its author's name
-SELECT posts.title, users.name AS author
-FROM   posts
-JOIN   users ON posts.user_id = users.id;
-```
-
-</div>
-
-<div class="mt-4">
-
-```mermaid {scale: 0.65}
-flowchart LR
-  subgraph posts
-    p1["id=1 | Hello World | user_id=1"]
-    p2["id=2 | My second post | user_id=1"]
-    p3["id=4 | Carol's post | user_id=3"]
-  end
-  subgraph users
-    u1["id=1 | Alice"]
-    u3["id=3 | Carol"]
-  end
-  p1 -- "user_id = id" --> u1
-  p2 -- "user_id = id" --> u1
-  p3 -- "user_id = id" --> u3
-```
-
-</div>
-
-<div v-click class="mt-4 text-sm border-l-4 border-blue-400 pl-3">
-Result: each post row gains the matching user's <code>name</code> — no duplication in storage, combined on read.
-</div>
-
----
-
-# INNER JOIN vs LEFT JOIN
+An **INNER JOIN** returns only rows that have a match in **both** tables.
 
 <div class="grid grid-cols-2 gap-8 mt-4 text-sm">
 <div>
-
-**INNER JOIN** — only rows with a match in both tables
 
 ```sql
 SELECT users.name, posts.title
@@ -1017,43 +976,139 @@ FROM   users
 INNER JOIN posts ON posts.user_id = users.id;
 ```
 
-<div class="mt-2 opacity-70">Result: Alice ×2, Carol ×1. Bob is excluded — he has no published posts that matched.</div>
+**Result:**
 
-<div class="mt-4">
-
-```mermaid {scale: 0.5}
-flowchart TD
-  A(["users"]) --> C(["matched rows only"])
-  B(["posts"]) --> C
-  style C fill:#3b82f6,color:#fff
-```
+| name | title |
+|---|---|
+| Alice | Hello World |
+| Alice | My second post |
+| Bob | Draft post |
+| Carol | Carol's post |
 
 </div>
-</div>
-
 <div v-click>
 
-**LEFT JOIN** — all rows from the left table, matched or not
+**What happened:**
+- Alice has 2 posts → appears twice
+- Bob has 1 post → appears once
+- Carol has 1 post → appears once
+- Every row has a match on both sides
+
+<div class="mt-4 border-l-4 border-blue-400 pl-3">
+If a user had <strong>no posts at all</strong>, they would be <strong>excluded entirely</strong> from the result.
+</div>
+
+<div class="mt-4 border-l-4 border-yellow-400 pl-3">
+<code>JOIN</code> without a prefix defaults to <code>INNER JOIN</code> in MySQL.
+</div>
+
+</div>
+</div>
+
+---
+
+# LEFT JOIN
+
+A **LEFT JOIN** returns all rows from the left table, filling in `NULL` when there's no match on the right.
+
+<div class="grid grid-cols-2 gap-8 mt-4 text-sm">
+<div>
+
+Let's add a user with no posts to see the difference:
 
 ```sql
+INSERT INTO users (name, email, created_at)
+VALUES ('Dave', 'dave@example.com', '2024-04-01');
+
 SELECT users.name, posts.title
 FROM   users
 LEFT JOIN posts ON posts.user_id = users.id;
 ```
 
-<div class="mt-2 opacity-70">Result: Alice ×2, Bob with NULL title, Carol ×1. Bob appears even without a post.</div>
+**Result:**
 
-<div class="mt-4">
+| name | title |
+|---|---|
+| Alice | Hello World |
+| Alice | My second post |
+| Bob | Draft post |
+| Carol | Carol's post |
+| Dave | **NULL** |
 
-```mermaid {scale: 0.5}
-flowchart TD
-  A(["users ← all rows"]) --> C(["left + matched"])
-  B(["posts"]) --> C
-  style A fill:#3b82f6,color:#fff
-  style C fill:#3b82f6,color:#fff
+</div>
+<div v-click>
+
+**What happened:**
+- Alice, Bob, Carol → same as INNER JOIN
+- Dave has no posts → still appears, with `NULL` for title
+
+<div class="mt-4 border-l-4 border-blue-400 pl-3">
+
+**Common use:** find records with no match:
+
+```sql
+SELECT users.name
+FROM   users
+LEFT JOIN posts ON posts.user_id = users.id
+WHERE  posts.id IS NULL;
+```
+
+Result: `Dave` — the only user with no posts.
+
+</div>
+
+<div class="mt-4 border-l-4 border-yellow-400 pl-3">
+<strong>INNER</strong> = only matches.<br>
+<strong>LEFT</strong> = all left rows + matches (NULLs where no match).
+</div>
+
+</div>
+</div>
+
+---
+
+# Aggregate Functions & GROUP BY
+
+**Aggregate functions** collapse multiple rows into a single value. `GROUP BY` controls what gets grouped.
+
+<div class="grid grid-cols-2 gap-8 mt-4 text-sm">
+<div>
+
+**Common aggregates:**
+
+| Function | What it does |
+|---|---|
+| `COUNT(*)` | Number of rows |
+| `SUM(col)` | Total of numeric column |
+| `AVG(col)` | Average value |
+| `MIN` / `MAX` | Smallest / largest value |
+
+```sql
+SELECT COUNT(*) AS total FROM posts;  -- 4
+SELECT MAX(created_at) FROM users;    -- 2024-03-01
 ```
 
 </div>
+<div v-click>
+
+**GROUP BY — aggregate per group:**
+
+```sql
+SELECT user_id, COUNT(*) AS post_count
+FROM   posts
+GROUP BY user_id;
+```
+
+| user_id | post_count |
+|---|---|
+| 1 | 2 |
+| 2 | 1 |
+| 3 | 1 |
+
+<div class="mt-3 border-l-4 border-blue-400 pl-3">
+Think of <code>GROUP BY</code> like JS <code>reduce()</code> — group rows by a key, apply an aggregate to each group.
+</div>
+
 </div>
 </div>
 
@@ -1235,3 +1290,476 @@ class: text-center
 <div v-click class="mt-8 opacity-60 text-sm">
 Next up: <strong>Lesson 3 — Indexes, Performance & Transactions</strong>
 </div>
+
+---
+layout: section
+---
+
+# Lesson 3
+
+## Indexes, Performance & Transactions
+
+---
+
+# How Does MySQL Find Your Data?
+
+When you run a query without an index, MySQL does a **full table scan** — it checks every single row.
+
+<div class="grid grid-cols-2 gap-8 mt-4">
+<div>
+
+**Full table scan (no index):**
+
+```sql
+SELECT * FROM users WHERE email = 'carol@example.com';
+```
+
+```mermaid {scale: 0.6}
+flowchart LR
+  r1["Row 1 ❌"] --> r2["Row 2 ❌"] --> r3["Row 3 ✅"] --> r4["Row 4 ❌"] --> r5["Row 5 ❌"]
+  style r3 fill:#22c55e,color:#fff
+```
+
+<div class="mt-2 text-sm opacity-70">
+Checks every row, one by one. <strong>O(n)</strong> — 1M rows = 1M comparisons.
+</div>
+
+</div>
+<div v-click>
+
+**With an index:**
+
+```mermaid {scale: 0.6}
+flowchart TD
+  A["M"] -->|"< M"| B["D"]
+  A -->|">= M"| C["R"]
+  B -->|"< D"| D["Alice\nBob"]
+  B -->|">= D"| E["Carol\nDave"]
+  C -->|"< R"| F["Eve\nMark"]
+  C -->|">= R"| G["Sam\nZoe"]
+  style E fill:#22c55e,color:#fff
+```
+
+<div class="mt-2 text-sm opacity-70">
+Jumps straight to the right bucket. <strong>O(log n)</strong> — 1M rows ≈ 20 comparisons.
+</div>
+
+</div>
+</div>
+
+---
+
+# What Is an Index?
+
+An index is a **separate data structure** that MySQL maintains alongside your table to speed up lookups.
+
+<div class="grid grid-cols-2 gap-8 mt-4 text-sm">
+<div>
+
+**Analogy: a book index**
+
+- The table data = the book's pages
+- An index = the alphabetical index at the back
+- Instead of reading every page to find "ACID", you look it up in the index → jump to page 42
+
+<div v-click class="mt-4">
+
+**Creating an index in MySQL:**
+
+```sql
+-- Single column index
+CREATE INDEX idx_users_email
+ON users (email);
+
+-- Composite index (multi-column)
+CREATE INDEX idx_posts_user_published
+ON posts (user_id, published);
+```
+
+</div>
+
+</div>
+<div v-click>
+
+**MySQL uses indexes automatically when you:**
+
+- Filter with `WHERE`
+- Sort with `ORDER BY`
+- Join tables with `JOIN ... ON`
+- Enforce `UNIQUE` constraints
+
+<div class="mt-4 border-l-4 border-yellow-400 pl-3">
+
+**Already indexed for free:**
+- `PRIMARY KEY` — always indexed
+- `UNIQUE` columns — auto-indexed
+- `FOREIGN KEY` — auto-indexed in InnoDB
+
+</div>
+
+</div>
+</div>
+
+---
+
+# B-Tree — How MySQL Indexes Work
+
+MySQL's default index type is the **B-Tree** (balanced tree). It keeps data sorted and enables fast lookups.
+
+<div class="mt-4">
+
+```mermaid {scale: 0.7}
+flowchart TD
+  root["[10 | 20 | 30]"]
+  root --> n1["[1 | 5 | 8]"]
+  root --> n2["[12 | 15 | 18]"]
+  root --> n3["[22 | 25 | 28]"]
+  root --> n4["[32 | 35 | 40]"]
+  style root fill:#3b82f6,color:#fff
+  style n2 fill:#22c55e,color:#fff
+```
+
+</div>
+
+<div class="grid grid-cols-3 gap-6 mt-4 text-sm">
+<div v-click>
+
+**Looking up id=15:**
+1. Start at root: 10 < 15 < 20
+2. Follow pointer to `[12, 15, 18]`
+3. Found! **2 steps, not 10**
+
+</div>
+<div v-click>
+
+**Range queries are fast too:**
+```sql
+WHERE id BETWEEN 12 AND 18
+```
+Find 12, then scan right — the data is already sorted.
+
+</div>
+<div v-click>
+
+**Why "balanced":**
+All leaf nodes are the same depth → every lookup takes the same number of steps. No worst case.
+
+</div>
+</div>
+
+---
+
+# Index Trade-offs
+
+Indexes aren't free — they come with costs.
+
+<div class="grid grid-cols-2 gap-8 mt-4">
+<div>
+
+<div class="text-sm">
+
+| | **Without Index** | **With Index** |
+|---|---|---|
+| `SELECT` speed | Slow (full scan) | Fast (B-tree lookup) |
+| `INSERT` speed | Fast | Slower (must update index) |
+| `UPDATE` speed | Fast | Slower (may rebalance tree) |
+| `DELETE` speed | Fast | Slower (must update index) |
+| Storage | Table only | Table + index data |
+
+</div>
+
+</div>
+<div>
+
+<div v-click class="border-l-4 border-green-400 pl-3 text-sm mb-4">
+
+**Index when:**
+- Columns in `WHERE` clauses you run often
+- Columns used in `JOIN ON`
+- Columns used in `ORDER BY`
+- High-cardinality columns (many unique values)
+
+</div>
+
+<div v-click class="border-l-4 border-red-400 pl-3 text-sm">
+
+**Don't index when:**
+- Small tables (full scan is fast enough)
+- Columns that rarely appear in queries
+- Low-cardinality columns (e.g., boolean)
+- Tables with heavy writes and few reads
+
+</div>
+
+</div>
+</div>
+
+---
+
+# EXPLAIN — See How MySQL Runs Your Query
+
+`EXPLAIN` shows you MySQL's **query execution plan** — whether it uses an index or does a full scan.
+
+<div class="grid grid-cols-2 gap-8 mt-4 text-sm">
+<div>
+
+```sql
+EXPLAIN SELECT * FROM users
+WHERE email = 'alice@example.com';
+```
+
+**Without index:**
+```
+type: ALL         ← full table scan
+rows: 3           ← scanned all 3 rows
+key:  NULL        ← no index used
+```
+
+</div>
+<div v-click>
+
+```sql
+CREATE INDEX idx_users_email ON users (email);
+
+EXPLAIN SELECT * FROM users
+WHERE email = 'alice@example.com';
+```
+
+**With index:**
+```
+type: ref         ← index lookup
+rows: 1           ← only 1 row scanned
+key:  idx_users_email ← index used!
+```
+
+</div>
+</div>
+
+<div v-click class="mt-4 border-l-4 border-yellow-400 pl-3 text-sm">
+<strong>Pro tip:</strong> Always <code>EXPLAIN</code> slow queries before adding indexes. Sometimes the query itself needs rewriting, not more indexes.
+</div>
+
+---
+
+# Index — Interactive Exercise
+
+<div class="text-sm mb-4">Try these on db-fiddle. Run <code>EXPLAIN</code> before and after adding the index.</div>
+
+<div class="grid grid-cols-2 gap-6 text-sm">
+<div>
+
+<v-clicks>
+
+**1. Check the plan without an index:**
+
+```sql
+EXPLAIN SELECT * FROM posts
+WHERE user_id = 1 AND published = 1;
+```
+
+**2. Add a composite index:**
+
+```sql
+CREATE INDEX idx_posts_user_pub
+ON posts (user_id, published);
+```
+
+</v-clicks>
+
+</div>
+<div>
+
+<v-clicks>
+
+**3. Check the plan again:**
+
+```sql
+EXPLAIN SELECT * FROM posts
+WHERE user_id = 1 AND published = 1;
+```
+
+**4. Compare the `type` and `rows` values.**
+
+With the sample data the difference is small, but on a table with 100K+ rows you'd see a dramatic improvement.
+
+</v-clicks>
+
+</div>
+</div>
+
+---
+layout: section
+---
+
+# Transactions & ACID
+
+---
+
+# What Is a Transaction?
+
+A **transaction** groups multiple SQL statements into a single unit of work — they **all succeed or all fail**.
+
+<div class="grid grid-cols-2 gap-8 mt-4">
+<div>
+
+**The classic example: bank transfer**
+
+```sql
+START TRANSACTION;
+
+-- Withdraw $100 from Alice
+UPDATE accounts
+SET balance = balance - 100
+WHERE user_id = 1;
+
+-- Deposit $100 to Bob
+UPDATE accounts
+SET balance = balance + 100
+WHERE user_id = 2;
+
+COMMIT;
+```
+
+</div>
+<div v-click>
+
+**What if it crashes after the withdraw but before the deposit?**
+
+Without a transaction: Alice loses $100, Bob gets nothing. Money vanishes.
+
+With a transaction: MySQL **rolls back** both operations. No money is lost.
+
+```sql
+-- If anything goes wrong:
+ROLLBACK;
+-- Both statements are undone
+```
+
+<div class="mt-4 border-l-4 border-blue-400 pl-3 text-sm">
+Think of it like <code>try/catch</code> — if any statement throws, the whole block is reverted.
+</div>
+
+</div>
+</div>
+
+---
+
+# ACID Properties
+
+Every MySQL transaction guarantees four properties:
+
+<div class="grid grid-cols-2 gap-6 mt-4">
+
+<div v-click class="border border-blue-400 rounded p-4 text-sm">
+  <div class="font-bold text-blue-400 mb-2 text-base">Atomicity</div>
+  All or nothing. If any statement fails, the entire transaction is rolled back. No partial updates.
+  <div class="mt-2 opacity-70">Like an atomic operation — it either fully happens or doesn't happen at all.</div>
+</div>
+
+<div v-click class="border border-green-400 rounded p-4 text-sm">
+  <div class="font-bold text-green-400 mb-2 text-base">Consistency</div>
+  A transaction moves the DB from one valid state to another. All constraints, foreign keys, and rules are respected.
+  <div class="mt-2 opacity-70">You can't end up with a post pointing to a user that doesn't exist.</div>
+</div>
+
+<div v-click class="border border-yellow-400 rounded p-4 text-sm">
+  <div class="font-bold text-yellow-400 mb-2 text-base">Isolation</div>
+  Concurrent transactions don't interfere with each other. Each sees a consistent snapshot of the data.
+  <div class="mt-2 opacity-70">Two users buying the last item in stock — only one succeeds.</div>
+</div>
+
+<div v-click class="border border-purple-400 rounded p-4 text-sm">
+  <div class="font-bold text-purple-400 mb-2 text-base">Durability</div>
+  Once committed, the data is permanently saved — even if the server crashes immediately after.
+  <div class="mt-2 opacity-70">Written to disk, not just memory. Power loss can't undo a committed transaction.</div>
+</div>
+
+</div>
+
+---
+
+# Transactions in Practice
+
+<div class="grid grid-cols-2 gap-8 mt-4 text-sm">
+<div>
+
+**When you need transactions:**
+
+- Transferring money between accounts
+- Creating an order + reducing inventory
+- Inserting a user + creating their profile
+- Any operation that spans multiple tables
+
+```sql
+START TRANSACTION;
+
+INSERT INTO orders (user_id, total)
+VALUES (1, 59.99);
+
+UPDATE products
+SET    stock = stock - 1
+WHERE  id = 42 AND stock > 0;
+
+COMMIT;
+```
+
+</div>
+<div v-click>
+
+**MySQL defaults:**
+
+- Every single statement is auto-committed
+- `START TRANSACTION` turns off auto-commit until `COMMIT` or `ROLLBACK`
+
+<div class="mt-4 border-l-4 border-yellow-400 pl-3">
+
+**In practice**, your ORM or query library usually manages transactions for you:
+
+```ts
+await db.transaction(async (tx) => {
+  await tx.insert(orders).values({ ... });
+  await tx.update(products).set({ ... });
+});
+// auto-commits or rolls back on error
+```
+
+</div>
+
+</div>
+</div>
+
+---
+layout: center
+class: text-center
+---
+
+# Lesson 3 — Recap
+
+<div class="grid grid-cols-2 gap-6 mt-8 text-left text-sm">
+
+<div v-click class="border rounded p-4">
+  <div class="font-bold mb-2">Full scan vs. index</div>
+  Without an index: O(n) scan. With a B-tree index: O(log n) lookup.
+</div>
+
+<div v-click class="border rounded p-4">
+  <div class="font-bold mb-2">B-Tree</div>
+  Sorted, balanced tree. Fast for exact lookups, ranges, and ORDER BY.
+</div>
+
+<div v-click class="border rounded p-4">
+  <div class="font-bold mb-2">Index trade-offs</div>
+  Faster reads, slower writes, more storage. Use EXPLAIN to verify.
+</div>
+
+<div v-click class="border rounded p-4">
+  <div class="font-bold mb-2">ACID transactions</div>
+  Atomicity · Consistency · Isolation · Durability — all or nothing.
+</div>
+
+</div>
+
+<div v-click class="mt-8 opacity-60 text-sm">
+Next up: <strong>Lesson 4 — Database Design & ORMs</strong>
+</div>
+
